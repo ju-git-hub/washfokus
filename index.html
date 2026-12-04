@@ -325,6 +325,13 @@ h1{font-size:30px;letter-spacing:-.02em;margin:4px 0 14px;font-weight:700}
 .g-error{color:#C2414B;font-size:14px;margin:0;min-height:1px;text-align:center}
 .g-link{border:0;background:transparent;color:var(--muted);font-weight:600;font-size:14.5px;padding:6px}
 .g-wait .btn{flex:none}
+.g-name-row{display:none;align-items:flex-end;gap:8px;margin-bottom:6px}
+.gate[data-mode="wait"] .g-name-row{display:flex}
+.g-name-row label{flex:1;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.g-name-row input,.name-in{border:0;background:#fff;border-radius:15px;padding:13px 15px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);box-shadow:var(--shadow);outline:none;min-width:0}
+.g-name-row input:focus,.name-in:focus{box-shadow:0 0 0 2.5px var(--dark)}
+.g-name-row .btn{height:48px;padding:0 16px}
+.name-in{flex:1;background:var(--grey);box-shadow:none;padding:9px 12px;font-size:15px;margin-right:10px}
 .g-spin{width:54px;height:54px;border-radius:50%;background:var(--swirl);position:relative;animation:spin 1.6s linear infinite;margin-top:10px}
 .g-spin::after{content:"";position:absolute;inset:32%;border-radius:50%;background:var(--bg)}
 .g-loading p{color:var(--muted)}
@@ -373,6 +380,10 @@ h1{font-size:30px;letter-spacing:-.02em;margin:4px 0 14px;font-weight:700}
   .status{padding:10px 14px 9px}
 }
 </style>
+<script>
+/* Falls das Logo-Bild nicht lädt (Cache, Offline, OneDrive …): eingebautes Ersatz-Logo */
+window.logoFallback = img => { img.onerror = null; img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='24' fill='%23263033'/%3E%3Ccircle cx='30' cy='20' r='4' fill='%23F2606B'/%3E%3Ccircle cx='42' cy='20' r='4' fill='%23F8C744'/%3E%3Ccircle cx='48' cy='55' r='27' fill='%23fff'/%3E%3Ccircle cx='48' cy='55' r='20' fill='%2346C7BE'/%3E%3Cpath d='M28 58c7-6 13 3 20-2s13-5 20 1a20 20 0 0 1-40 1z' fill='%23F38B3A'/%3E%3C/svg%3E"; };
+</script>
 </head>
 <body>
 <div id="app">
@@ -381,7 +392,7 @@ h1{font-size:30px;letter-spacing:-.02em;margin:4px 0 14px;font-weight:700}
   <section id="home" class="view active" aria-label="Home">
     <header class="top">
       <div class="brand">
-        <img src="icons/icon-192.png" alt="">
+        <img src="icons/icon-192.png" alt="" onerror="logoFallback(this)">
         <div><b>WaschFokus</b><span id="today-label"></span></div>
       </div>
       <div class="who" id="who"></div>
@@ -478,7 +489,7 @@ h1{font-size:30px;letter-spacing:-.02em;margin:4px 0 14px;font-weight:700}
   <!-- Anmeldung / Freischaltung -->
   <div class="gate" id="gate" data-mode="loading">
     <div class="g-card">
-      <img src="icons/icon-192.png" alt="" class="g-logo">
+      <img src="icons/icon-192.png" alt="" class="g-logo" onerror="logoFallback(this)">
       <div class="g-loading"><div class="g-spin"></div><p>Einen Moment …</p></div>
 
       <form id="g-form" class="g-login" novalidate>
@@ -496,6 +507,10 @@ h1{font-size:30px;letter-spacing:-.02em;margin:4px 0 14px;font-weight:700}
       <div class="g-wait">
         <h1 id="g-wait-title">Fast geschafft, <span id="g-wait-name"></span>!</h1>
         <p class="g-sub" id="g-wait-text">Dein Konto ist erstellt. Sobald der Admin dich deiner Wohnung zuordnet, siehst du hier eure Waschtage – die App aktualisiert sich dann von selbst.</p>
+        <form class="g-name-row" id="g-name-form">
+          <label>Dein Name<input id="g-wait-input" maxlength="30" autocomplete="given-name"></label>
+          <button class="btn small" type="submit">Speichern</button>
+        </form>
         <button class="btn" id="g-logout" type="button">Abmelden</button>
       </div>
     </div>
@@ -1036,7 +1051,7 @@ function renderSettings() {
     <h1>Einstellungen</h1>
     ${pendCard}
     <div class="card sect"><h2>Angemeldet</h2>
-      <div class="kv"><span>${esc(ME.name || '')}</span><b>${ME.party ? esc(nameOf(ME.party)) : 'Admin'}</b></div>
+      <div class="kv"><input class="name-in" id="s-name" maxlength="30" value="${esc(ME.name || '')}" aria-label="Dein Name"><b>${ME.party ? esc(nameOf(ME.party)) : 'Admin'}</b></div>
       <div class="kv"><span>${esc(ME.email || '')}</span><button class="btn small" style="flex:none;padding:0 16px" data-act="logout">Abmelden</button></div></div>
 
     <div class="card sect"><h2>Ferienmodus${adm ? ` · ${esc(nameOf(me))}` : ''}</h2>
@@ -1553,6 +1568,7 @@ document.addEventListener('click', e => {
   if (b && !b.disabled && acts[b.dataset.act]) acts[b.dataset.act](b);
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 's-name') { saveMyName(e.target); return; }
   const inp = e.target.closest('.person-top input');
   if (inp) {
     const p = person(inp.dataset.p), v = inp.value.trim();
@@ -1604,6 +1620,7 @@ function gate(mode, msg) {
     $('#g-wait-text').textContent = 'Deine Anmeldung wurde nicht freigegeben. Wenn das ein Irrtum ist, melde dich beim Admin.';
   } else if (mode === 'wait') {
     $('#g-wait-title').innerHTML = `Fast geschafft, ${esc(ME?.name || '')}!`;
+    if (document.activeElement !== $('#g-wait-input')) $('#g-wait-input').value = ME?.name || '';
     $('#g-wait-text').textContent = 'Dein Konto ist erstellt. Sobald der Admin dich deiner Wohnung zuordnet, siehst du hier eure Waschtage – die App aktualisiert sich dann von selbst.';
   }
   $('#g-error').textContent = mode === 'error' ? '' : (msg || '');
@@ -1654,6 +1671,14 @@ $('#g-forgot').addEventListener('click', async () => {
   catch (err) { $('#g-error').textContent = authMsg(err); }
 });
 $('#g-logout').addEventListener('click', () => signOut(auth));
+/* Eigenen Namen ändern (die Regeln erlauben jeder Person genau dieses Feld) */
+function saveMyName(inp) {
+  const v = inp.value.trim().slice(0, 30);
+  if (!USER || !ME) return;
+  if (!v || v === ME.name) { inp.value = ME.name || ''; return; }
+  updateDoc(doc(db, 'users', USER.uid), { name: v }).then(() => toast('Name gespeichert ✓')).catch(fail);
+}
+$('#g-name-form').addEventListener('submit', e => { e.preventDefault(); const i = $('#g-wait-input'); saveMyName(i); i.blur(); });
 
 function stopData() {
   unsubs.forEach(u => u()); unsubs = [];

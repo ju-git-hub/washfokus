@@ -1,5 +1,5 @@
 // WaschFokus Service Worker – offline-fähig
-const CACHE = 'waschfokus-v3';
+const CACHE = 'waschfokus-v4';
 const ASSETS = [
   './',
   './index.html',
