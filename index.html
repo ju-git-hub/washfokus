@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="WaschFokus">
 <title>WaschFokus</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/favicon-32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{
   --bg:#ECEFF1; --card:rgba(255,255,255,.78); --card-solid:#fff;
@@ -392,7 +392,7 @@ window.logoFallback = img => { img.onerror = null; img.src = "data:image/svg+xml
   <section id="home" class="view active" aria-label="Home">
     <header class="top">
       <div class="brand">
-        <img src="icons/icon-192.png" alt="" onerror="logoFallback(this)">
+        <img src="icon-192.png" alt="" onerror="logoFallback(this)">
         <div><b>WaschFokus</b><span id="today-label"></span></div>
       </div>
       <div class="who" id="who"></div>
@@ -489,7 +489,7 @@ window.logoFallback = img => { img.onerror = null; img.src = "data:image/svg+xml
   <!-- Anmeldung / Freischaltung -->
   <div class="gate" id="gate" data-mode="loading">
     <div class="g-card">
-      <img src="icons/icon-192.png" alt="" class="g-logo" onerror="logoFallback(this)">
+      <img src="icon-192.png" alt="" class="g-logo" onerror="logoFallback(this)">
       <div class="g-loading"><div class="g-spin"></div><p>Einen Moment …</p></div>
 
       <form id="g-form" class="g-login" novalidate>
@@ -1426,8 +1426,8 @@ async function notify(title, body) {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
       const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
-      if (reg) reg.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'timer', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] });
-      else new Notification(title, { body, icon: 'icons/icon-192.png' });
+      if (reg) reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'timer', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 400] });
+      else new Notification(title, { body, icon: 'icon-192.png' });
     }
   } catch (e) {}
 }

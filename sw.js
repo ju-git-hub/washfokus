@@ -1,14 +1,14 @@
 // WaschFokus Service Worker – offline-fähig
-const CACHE = 'waschfokus-v4';
+const CACHE = 'waschfokus-v5';
 const ASSETS = [
   './',
   './index.html',
   './firebase-config.js',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
-  './icons/favicon-32.png'
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
+  './favicon-32.png'
 ];
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/';
 
