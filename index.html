@@ -205,6 +205,8 @@ h1{font-size:30px;letter-spacing:-.02em;margin:4px 0 14px;font-weight:700}
 .sg-l{font-size:10.5px;font-weight:650;color:var(--muted);font-variant-numeric:tabular-nums}
 .slotgrid button{border:0;height:30px;border-radius:9px;background:var(--grey);transition:transform .5s var(--spring)}
 .slotgrid button.on{background:linear-gradient(135deg,var(--coral),var(--yellow),var(--teal),var(--orange))}
+.slotgrid button.ct{color:#fff;font-size:8.5px;font-weight:750;letter-spacing:-.3px;padding:0;text-shadow:0 1px 2px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden}
+.pmembers{margin:-4px 0 10px;font-size:12.5px;color:var(--muted)}
 .slotgrid button:active{transform:scale(.85);transition-duration:.1s}
 .slotgrid button:disabled{opacity:.3}
 .person.ro .slotgrid button:disabled{opacity:1}
@@ -606,8 +608,31 @@ const isMe = id => !!id && id === actor();
 // Feste Waschzeiten einer Partei, z. B. ['1a','4b'] = Mo 07–17, Do 17–22
 // (ältere Daten mit "days" = ganze Tage werden als beide Hälften gelesen)
 const partySlots = p => p.slots || (p.days || []).flatMap(d => [d + 'a', d + 'b']);
-const fixedOwner = (k, s) => D.parties.find(p => partySlots(p).includes(isoWd(fromKey(k)) + s)) || null;
-const fixedOwners = k => SLOTS.map(s => ({ slot: s, fo: fixedOwner(k, s.id) }));
+const ownerOf = (wd, s) => D.parties.find(p => partySlots(p).includes(wd + s)) || null;
+const fixedOwner = (k, s) => ownerOf(isoWd(fromKey(k)), s);
+/* Genaue Zeit einer festen Waschzeit: Partei kann eigene Zeiten haben (parties.times["1a"] = {from,to}) */
+function customTime(p, id) {
+  const t = p && p.times && p.times[id];
+  if (!t || !Number.isInteger(t.from) || !Number.isInteger(t.to)) return null;
+  const from = clamp(t.from, DS, DE), to = clamp(t.to, DS, DE);
+  return to - from >= 15 ? { from, to } : null;
+}
+/* Die zwei festen Waschzeiten eines Wochentags mit Besitzer und tatsächlicher Zeit */
+function wdSlots(wd) {
+  const res = SLOTS.map(s => {
+    const fo = ownerOf(wd, s.id), ct = fo && customTime(fo, wd + s.id);
+    const slot = ct ? { ...s, ...ct, custom: true } : { ...s };
+    slot.label = `${hhmm(slot.from)}–${hhmm(slot.to)}`;
+    return { slot, fo };
+  });
+  // Überschneidung vermeiden: die zweite Waschzeit beginnt frühestens nach der ersten
+  const [a, b] = res;
+  if (a.fo && b.slot.from < a.slot.to) {
+    b.slot.from = Math.min(a.slot.to, b.slot.to); b.slot.label = `${hhmm(b.slot.from)}–${hhmm(b.slot.to)}`;
+  }
+  return res;
+}
+const fixedOwners = k => wdSlots(isoWd(fromKey(k)));
 const onVacation = (pid, k) => D.vacations.some(v => v.party === pid && k >= v.from && k <= v.to);
 const claimsOf = k => D.claims.filter(c => c.date === k && person(c.party));
 const relId = (k, s) => `${k}_${s}`;
@@ -623,12 +648,16 @@ const isReleased = k => fixedOwners(k).some(({ slot, fo }) => fo && ownEnd(k, sl
 /* Tagesplan als Abschnitte 07–22: {from,to,who|null} */
 function segments(k) {
   // 1. Grundplan aus den beiden festen Waschzeiten
-  const base = [];
+  const base = []; let cur = DS;
   for (const { slot, fo } of fixedOwners(k)) {
+    if (slot.to <= slot.from) continue;
+    if (slot.from > cur) base.push({ from: cur, to: slot.from, who: null });   // Lücke ohne feste Partei
     const end = ownEnd(k, slot, fo);
     if (fo && end > slot.from) base.push({ from: slot.from, to: end, who: fo.id });
     if (end < slot.to) base.push({ from: end, to: slot.to, who: null });
+    cur = Math.max(cur, slot.to);
   }
+  if (cur < DE) base.push({ from: cur, to: DE, who: null });
   // 2. Übernahmen in die freien Stücke einsetzen
   const cl = claimsOf(k).sort((a, b) => a.from - b.from), out = [];
   for (const p of base) {
@@ -1017,13 +1046,19 @@ function renderSettings() {
       grid += WD.map((w, i) => {
         const id = (i + 1) + s.id, on = mine.includes(id);
         const taken = !on && D.parties.some(q => q.id !== p.id && partySlots(q).includes(id));
-        return `<button class="${on ? 'on' : ''}" data-act="ws" data-p="${p.id}" data-s="${id}" ${!adm || taken ? 'disabled' : ''} aria-label="${w} ${s.label}"></button>`;
+        // Eigene Zeit dieser Partei klein im Feld anzeigen, z. B. "8–12"
+        const eff = on ? wdSlots(i + 1).find(x => x.slot.id === s.id).slot : null;
+        const txt = eff && eff.custom ? `${hhmm(eff.from).replace(/^0/, '')}–${hhmm(eff.to).replace(/^0/, '')}` : '';
+        return `<button class="${on ? 'on' : ''}${txt ? ' ct' : ''}" data-act="ws" data-p="${p.id}" data-s="${id}" ${!adm || taken ? 'disabled' : ''} aria-label="${w} ${eff ? eff.label : s.label}">${txt}</button>`;
       }).join('');
     }
+    // Zugeordnete Konten (nur Admin sieht alle Profile)
+    const members = ME.admin ? D.users.filter(u => u.party === p.id) : [];
+    const memLine = ME.admin ? `<p class="pmembers">${members.length ? '👤 ' + members.map(u => esc(u.name || u.email || '–')).join(', ') : 'Noch kein Konto zugeordnet'}</p>` : '';
     const top = adm
       ? `<input value="${esc(p.name)}" data-p="${p.id}" aria-label="Name der Partei" maxlength="30"><button class="iconbtn" data-act="delp" data-p="${p.id}" aria-label="Partei entfernen">${ICON_TRASH}</button>`
       : `<b class="pname">${esc(p.name)}${isMe(p.id) ? ' <span class="tag me">Du</span>' : ''}</b>`;
-    return `<div class="person${adm ? '' : ' ro'}"><div class="person-top">${top}</div><div class="slotgrid">${grid}</div></div>`;
+    return `<div class="person${adm ? '' : ' ro'}"><div class="person-top">${top}</div>${memLine}<div class="slotgrid">${grid}</div></div>`;
   }).join('');
 
   // Ferien der eigenen (bzw. im Admin-Modus gewählten) Partei
@@ -1063,7 +1098,9 @@ function renderSettings() {
       <p class="muted" id="v-info"></p>
       <button class="btn small lemon" style="width:100%" data-act="addvac">🌴 Ferien eintragen</button></div>
 
-    <div class="card sect"><h2>Feste Waschtage</h2>${parties || '<p class="muted">Noch keine Parteien.</p>'}
+    <div class="card sect"><h2>Feste Waschtage</h2>
+      ${adm ? '<p class="muted">Leeres Feld antippen = zuweisen. Farbiges Feld antippen = genaue Zeit einstellen oder entfernen.</p>' : ''}
+      ${parties || '<p class="muted">Noch keine Parteien.</p>'}
       ${adm ? `<button class="btn small" style="width:100%;margin-top:10px" data-act="addp">${ICON.plus}Partei hinzufügen</button>` : ''}</div>
 
     <div class="card sect"><h2>Waschzeiten</h2>
@@ -1267,6 +1304,77 @@ function daySheet(k) {
   openSheet(`<h2>${esc(fmtDate(k, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2><p>${sub}</p>
     ${timeline(k)}<div class="seglist">${list}</div>
     <div class="btns">${btns}<button class="btn ghost" data-act="close">Schliessen</button></div>`);
+}
+
+/* ---------- Admin: genaue Zeit einer festen Waschzeit einer Partei ---------- */
+function slotSheet(pid, id) {
+  const p = person(pid); if (!p) return;
+  const wd = +id[0], sid = id[1], base = SLOTS.find(s => s.id === sid);
+  const ST = 15, tp = m => (m - DS) / (DE - DS) * 100;
+  // Grenzen: nicht in die andere feste Waschzeit dieses Tages hinein
+  const [A, B] = wdSlots(wd);
+  let lo = DS, hi = DE;
+  if (sid === 'a' && B.fo) hi = (customTime(B.fo, wd + 'b') || SLOTS[1]).from;
+  if (sid === 'b' && A.fo) lo = A.slot.to;
+  if (hi - lo < ST) { lo = base.from; hi = base.to; }
+  const now = customTime(p, id) || base;
+  const V = { a: clamp(now.from, lo, hi - ST), b: 0 }; V.b = clamp(now.to, V.a + ST, hi);
+  const ticks = [DS, TIMES.split, DE].map(m => `<span style="left:${tp(m)}%">${fmtT(m)}</span>`).join('');
+  const dayName = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][wd - 1];
+  openSheet(`<h2>${dayName} · ${sid === 'a' ? 'erste' : 'zweite'} Waschzeit</h2>
+    <p>Feste Zeit für <b>${esc(p.name)}</b>. Standard ist ${base.label} Uhr.</p>
+    <div class="readout"><b id="st-time"></b><span id="st-dur"></span></div>
+    <div class="range" id="st-range">
+      <div class="rtrack" style="background:var(--grey)"></div>
+      <div class="rsel" id="st-sel"></div>
+      <button class="thumb" id="st-a" role="slider" aria-label="Von"><em></em></button>
+      <button class="thumb" id="st-b" role="slider" aria-label="Bis"><em></em></button>
+    </div>
+    <div class="rticks">${ticks}</div>
+    <div class="btns"><button class="btn primary" id="st-ok">Speichern</button>
+    <div class="twocol"><button class="btn" id="st-std">Standardzeit</button><button class="btn danger" id="st-del">Entfernen</button></div>
+    <button class="btn ghost" data-act="close">Abbrechen</button></div>`);
+  const upd = () => {
+    for (const k of ['a', 'b']) { $('#st-' + k).style.left = tp(V[k]) + '%'; $(`#st-${k} em`).textContent = fmtT(V[k]); $('#st-' + k).setAttribute('aria-valuetext', fmtT(V[k])); }
+    $('#st-sel').style.left = tp(V.a) + '%'; $('#st-sel').style.width = (tp(V.b) - tp(V.a)) + '%';
+    $('#st-time').innerHTML = `${fmtT(V.a)}<i>–</i>${fmtT(V.b)}`;
+    $('#st-dur').textContent = fmtDur(V.b - V.a);
+  };
+  const setV = (k, v) => {
+    v = k === 'a' ? clamp(v, lo, V.b - ST) : clamp(v, V.a + ST, hi);
+    if (v !== V[k]) { V[k] = v; upd(); navigator.vibrate && navigator.vibrate(4); }
+  };
+  const el = $('#st-range'), tr = el.querySelector('.rtrack');
+  const toVal = x => { const r = tr.getBoundingClientRect(); return DS + Math.round((x - r.left) / r.width * (DE - DS) / ST) * ST; };
+  let k = null;
+  el.addEventListener('pointerdown', e => {
+    const v = toVal(e.clientX), th = e.target.closest('.thumb');
+    k = th ? th.id.slice(3) : (Math.abs(v - V.a) <= Math.abs(v - V.b) ? 'a' : 'b');
+    $('#st-' + k).classList.add('drag'); el.classList.add('dragging'); el.setPointerCapture(e.pointerId); setV(k, v); e.preventDefault();
+  });
+  el.addEventListener('pointermove', e => { if (k) setV(k, toVal(e.clientX)); });
+  const end = () => { if (!k) return; $('#st-' + k).classList.remove('drag'); el.classList.remove('dragging'); k = null; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  ['a', 'b'].forEach(x => $('#st-' + x).addEventListener('keydown', e => {
+    const d = { ArrowLeft: -ST, ArrowDown: -ST, ArrowRight: ST, ArrowUp: ST }[e.key];
+    if (d) { e.preventDefault(); setV(x, V[x] + d); }
+  }));
+  const times = () => { const t = { ...(p.times || {}) }; delete t[id]; return t; };
+  $('#st-ok').onclick = () => {
+    const t = times();
+    if (V.a !== base.from || V.b !== base.to) t[id] = { from: V.a, to: V.b };
+    updateDoc(doc(db, 'parties', p.id), { times: t }).catch(fail);
+    closeSheet(); toast(`${dayName}: ${p.name} ${fmtT(V.a)}–${fmtT(V.b)}`);
+  };
+  $('#st-std').onclick = () => {
+    updateDoc(doc(db, 'parties', p.id), { times: times() }).catch(fail);
+    closeSheet(); toast(`${dayName}: wieder ${base.label}`);
+  };
+  $('#st-del').onclick = () => {
+    updateDoc(doc(db, 'parties', p.id), { slots: partySlots(p).filter(x => x !== id), days: [], times: times() }).catch(fail);
+    closeSheet(); toast(`${dayName} ${sid === 'a' ? 'erste' : 'zweite'} Waschzeit von ${p.name} entfernt`);
+  };
+  upd();
 }
 
 /* ---------- Admin: Waschzeiten einstellen (Beginn, Wechsel, Ende) ---------- */
@@ -1509,7 +1617,7 @@ const acts = {
     const foreign = [];
     for (const c of D.claims) {
       if (c.date < v.from || c.date > v.to || c.party === v.party) continue;
-      for (const s of SLOTS) if (fixedOwner(c.date, s.id)?.id === v.party && c.from < s.to && c.to > s.from) foreign.push({ k: c.date, s, from: Math.max(c.from, s.from) });
+      for (const { slot: s, fo } of fixedOwners(c.date)) if (fo?.id === v.party && c.from < s.to && c.to > s.from) foreign.push({ k: c.date, s, from: Math.max(c.from, s.from) });
     }
     ask('Ferien löschen?', foreign.length
       ? 'Achtung: Andere haben in dieser Zeit schon Waschzeiten von dir übernommen. Diese bleiben ab der Übernahme frei, alle anderen gehören wieder dir.'
@@ -1546,8 +1654,8 @@ const acts = {
   ws(b) {
     if (!adminMode()) return;
     const p = person(b.dataset.p), s = b.dataset.s, cur = partySlots(p);
-    const slots = cur.includes(s) ? cur.filter(x => x !== s) : [...cur, s].sort();
-    updateDoc(doc(db, 'parties', p.id), { slots, days: [] }).catch(fail);
+    if (cur.includes(s)) return slotSheet(p.id, s);   // schon zugewiesen: genaue Zeit einstellen
+    updateDoc(doc(db, 'parties', p.id), { slots: [...cur, s].sort(), days: [] }).catch(fail);
   },
   addp() {
     if (!adminMode()) return;
